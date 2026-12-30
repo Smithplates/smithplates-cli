@@ -36,15 +36,18 @@ pub enum Source {
 pub struct Input {
     pub field: Field,
     pub binding: Binding,
-    /// For lists this applies to one element at a time.
+    /// For lists this applies to one element at a time. Flags always use `Text`.
     pub encoding: Encoding,
 }
 
+/// Named bindings omit the leading dashes.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub enum Binding {
     /// One-based position within the command.
     Positional(usize),
-    /// Names exclude the leading dashes.
+    /// Takes an explicit value, including for scalar Booleans.
+    Option { long: String, short: Option<char> },
+    /// A scalar Boolean switch, e.g. `--verbose`.
     Flag { long: String, short: Option<char> },
 }
 

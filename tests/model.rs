@@ -239,7 +239,7 @@ fn unsupported_or_malformed_traits_are_not_lost() {
         (json!({"smithy.api#clientOptional":{}}), "clientOptional"),
         (json!({"smithy.api#default":true}), "default"),
         (
-            json!({"smithplates.cli#arg":{"encoding":"base64"}}),
+            json!({"smithplates.cli#option":{"encoding":"base64"}}),
             "expected text",
         ),
     ] {
@@ -268,9 +268,13 @@ fn document_and_blob_encodings_are_not_interchangeable() {
         ("payload", "text", "expected base64"),
         ("detail", "text", "expected json"),
     ] {
-        let mut model = tools();
-        model["shapes"]["demo#PutItemInput"]["members"][field]["traits"]["smithplates.cli#arg"]["encoding"] =
-            json!(encoding);
-        reject(&model, &settings(), &["demo#PutItem", field, expected]);
+        for traits in [
+            json!({"smithplates.cli#arg":{"position":2,"encoding":encoding}}),
+            json!({"smithplates.cli#option":{"encoding":encoding}}),
+        ] {
+            let mut model = tools();
+            model["shapes"]["demo#PutItemInput"]["members"][field]["traits"] = traits;
+            reject(&model, &settings(), &["demo#PutItem", field, expected]);
+        }
     }
 }

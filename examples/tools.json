@@ -145,7 +145,7 @@
                 "detail": {
                     "target": "smithy.api#Document",
                     "traits": {
-                        "smithplates.cli#arg": {
+                        "smithplates.cli#option": {
                             "long": "detail",
                             "short": "d",
                             "encoding": "json"
@@ -155,7 +155,7 @@
                 "payload": {
                     "target": "smithy.api#Blob",
                     "traits": {
-                        "smithplates.cli#arg": {
+                        "smithplates.cli#option": {
                             "long": "payload",
                             "encoding": "base64"
                         }
@@ -164,14 +164,19 @@
                 "tags": {
                     "target": "demo#Tags",
                     "traits": {
-                        "smithplates.cli#arg": {
+                        "smithplates.cli#option": {
                             "long": "tag",
                             "short": "t"
                         }
                     }
                 },
                 "dryRun": {
-                    "target": "smithy.api#Boolean"
+                    "target": "smithy.api#Boolean",
+                    "traits": {
+                        "smithplates.cli#flag": {
+                            "short": "n"
+                        }
+                    }
                 }
             },
             "traits": {
@@ -320,29 +325,24 @@
                 }
             }
         },
+        "smithplates.cli#ShortName": {
+            "type": "string",
+            "traits": {
+                "smithy.api#documentation": "A single-letter alias without the leading dash.",
+                "smithy.api#pattern": "^[A-Za-z]$"
+            }
+        },
         "smithplates.cli#arg": {
             "type": "structure",
             "members": {
                 "position": {
                     "target": "smithy.api#Integer",
                     "traits": {
-                        "smithy.api#documentation": "One-based position. Cannot be combined with long or short.",
+                        "smithy.api#documentation": "One-based position within the command.",
                         "smithy.api#range": {
                             "min": 1
-                        }
-                    }
-                },
-                "long": {
-                    "target": "smithplates.cli#CommandName",
-                    "traits": {
-                        "smithy.api#documentation": "Flag name without --. Defaults to the member name in kebab case."
-                    }
-                },
-                "short": {
-                    "target": "smithy.api#String",
-                    "traits": {
-                        "smithy.api#documentation": "Optional single-letter alias without -.",
-                        "smithy.api#pattern": "^[A-Za-z]$"
+                        },
+                        "smithy.api#required": {}
                     }
                 },
                 "encoding": {
@@ -353,9 +353,13 @@
                 }
             },
             "traits": {
-                "smithy.api#documentation": "Bind a structure member when the structure is used as command input.",
+                "smithy.api#documentation": "Bind a positional argument. Use @option or @flag for named inputs.",
                 "smithy.api#trait": {
-                    "selector": "structure > member"
+                    "selector": "structure > member",
+                    "conflicts": [
+                        "smithplates.cli#option",
+                        "smithplates.cli#flag"
+                    ]
                 }
             }
         },
@@ -374,6 +378,60 @@
                 "smithy.api#documentation": "Expose this operation at an explicit CLI path.",
                 "smithy.api#trait": {
                     "selector": "operation"
+                }
+            }
+        },
+        "smithplates.cli#flag": {
+            "type": "structure",
+            "members": {
+                "long": {
+                    "target": "smithplates.cli#CommandName",
+                    "traits": {
+                        "smithy.api#documentation": "Flag name without --. Defaults to the member name in kebab case."
+                    }
+                },
+                "short": {
+                    "target": "smithplates.cli#ShortName"
+                }
+            },
+            "traits": {
+                "smithy.api#documentation": "Bind a scalar Boolean as a named switch, e.g. --verbose.",
+                "smithy.api#trait": {
+                    "selector": "structure > member :test(> boolean)",
+                    "conflicts": [
+                        "smithplates.cli#arg",
+                        "smithplates.cli#option"
+                    ]
+                }
+            }
+        },
+        "smithplates.cli#option": {
+            "type": "structure",
+            "members": {
+                "long": {
+                    "target": "smithplates.cli#CommandName",
+                    "traits": {
+                        "smithy.api#documentation": "Option name without --. Defaults to the member name in kebab case."
+                    }
+                },
+                "short": {
+                    "target": "smithplates.cli#ShortName"
+                },
+                "encoding": {
+                    "target": "smithplates.cli#Encoding",
+                    "traits": {
+                        "smithy.api#documentation": "Encoding of one value, or of each element for repeated options."
+                    }
+                }
+            },
+            "traits": {
+                "smithy.api#documentation": "Bind a named argument that requires an explicit value, even for Booleans.",
+                "smithy.api#trait": {
+                    "selector": "structure > member",
+                    "conflicts": [
+                        "smithplates.cli#arg",
+                        "smithplates.cli#flag"
+                    ]
                 }
             }
         }

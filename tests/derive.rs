@@ -5,6 +5,8 @@ use serde_json::{Value, json};
 use smithplates_cli::{Binding, Encoding, Field, Input, Kind, Source, plan};
 
 const ARG: &str = "smithplates.cli#arg";
+const OPTION: &str = "smithplates.cli#option";
+const FLAG: &str = "smithplates.cli#flag";
 const REQUIRED: &str = "smithy.api#required";
 const SELECT_ONE: &str = "smithplates.codegen.sql#sqlDeriveSelectOne";
 const KEY: &str = "smithplates.codegen.sql#sqlPrimaryKey";
@@ -28,7 +30,8 @@ fn override_http_path_and_bindings_without_command() {
     config["derive"][0]["path"] = json!(["items", "remote", "fetch"]);
     let members = &mut model["shapes"]["demo#ReadItemInput"]["members"];
     members["key"]["traits"][ARG] = json!({"position":1});
-    members["limit"]["traits"][ARG] = json!({"long":"max","short":"m"});
+    members["limit"]["traits"][OPTION] = json!({"long":"max","short":"m"});
+    members["verbose"] = json!({"target":"smithy.api#Boolean","traits":{(FLAG):{"short":"v"}}});
     let commands = plan(&model, &config).unwrap().commands;
     assert_eq!(commands.len(), 3);
     let read = &commands[2];
@@ -38,9 +41,16 @@ fn override_http_path_and_bindings_without_command() {
     assert_eq!(read.inputs[0].binding, Binding::Positional(1));
     assert_eq!(
         read.inputs[1].binding,
-        Binding::Flag {
+        Binding::Option {
             long: "max".into(),
             short: Some('m')
+        }
+    );
+    assert_eq!(
+        read.inputs[2].binding,
+        Binding::Flag {
+            long: "verbose".into(),
+            short: Some('v')
         }
     );
 }
@@ -96,12 +106,19 @@ fn derived_and_explicit_commands_share_path_and_argument_checks() {
         &["demo#ReadItem", "demo#GetItem", "duplicate"],
     );
     let mut model = tools();
-    model["shapes"]["demo#ReadItemInput"]["members"]["limit"]["traits"][ARG] =
+    model["shapes"]["demo#ReadItemInput"]["members"]["limit"]["traits"][OPTION] =
         json!({"long":"key"});
     reject(
         &model,
         &http_settings(),
-        &["demo#ReadItem", "duplicate flag --key"],
+        &["demo#ReadItem", "duplicate long name --key"],
+    );
+    model["shapes"]["demo#ReadItemInput"]["members"]["limit"]["traits"] = json!({(FLAG):{}});
+    assert!(plan(&model, &json!({"service":"demo#Tools"})).is_ok());
+    reject(
+        &model,
+        &http_settings(),
+        &["demo#ReadItemInput$limit", "@flag", "scalar Boolean"],
     );
 }
 
@@ -189,7 +206,7 @@ fn reject_invalid_or_ambiguous_selections() {
 }
 
 #[test]
-fn single_primary_key_is_a_required_flag_and_matches_the_output() {
+fn single_integer_primary_key_is_a_required_option_and_matches_the_output() {
     let model = json!({
         "smithy":"2.0",
         "shapes":{
@@ -219,7 +236,7 @@ fn single_primary_key_is_a_required_flag_and_matches_the_output() {
         [Input {
             field: id.clone(),
             encoding: Encoding::Text,
-            binding: Binding::Flag {
+            binding: Binding::Option {
                 long: "id".into(),
                 short: None
             }
@@ -247,14 +264,43 @@ fn sqlite_uses_every_key_and_preserves_row_requiredness() {
     assert_eq!(read.inputs[1].field.name, "itemId");
     assert_eq!(
         read.inputs[1].binding,
-        Binding::Flag {
+        Binding::Option {
             long: "item-id".into(),
-            short: None
+            short: Some('i')
         }
     );
     assert_eq!(read.outputs.len(), 4);
     assert_eq!(read.outputs[1].name, "itemId");
     assert!(!read.outputs[1].required);
+}
+
+#[test]
+fn sqlite_boolean_keys_honor_flags_and_reject_conflicting_bindings() {
+    let mut model = store();
+    model["shapes"]["demo.store#Item"]["members"]["archived"]["traits"] =
+        json!({(KEY):{}, (FLAG):{"short":"a"}});
+    let read = &plan(&model, &sqlite_settings()).unwrap().commands[0];
+    assert_eq!(read.inputs[1].field.name, "archived");
+    assert!(read.inputs[1].field.required);
+    assert_eq!(
+        read.inputs[1].binding,
+        Binding::Flag {
+            long: "archived".into(),
+            short: Some('a')
+        }
+    );
+    assert!(!read.outputs[0].required);
+
+    model["shapes"]["demo.store#Item"]["members"]["archived"]["traits"][OPTION] = json!({});
+    reject(
+        &model,
+        &sqlite_settings(),
+        &[
+            "demo.store#FindItem",
+            "demo.store#Item$archived",
+            "conflict",
+        ],
+    );
 }
 
 #[test]

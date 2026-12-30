@@ -33,8 +33,10 @@ assembling the service. This file is the standalone model asset. Verify its
 bytes against a trusted checkout with `sha256sum -c SHA256SUMS`.
 
 ```smithy
-use smithplates.cli#command
 use smithplates.cli#arg
+use smithplates.cli#command
+use smithplates.cli#flag
+use smithplates.cli#option
 
 @command(path: ["items", "put"])
 operation PutItem {
@@ -43,15 +45,16 @@ operation PutItem {
         @arg(position: 1)
         key: String
 
-        @arg(long: "detail", short: "d", encoding: "json")
+        @option(long: "detail", short: "d", encoding: "json")
         detail: Document
 
-        @arg(long: "payload", encoding: "base64")
+        @option(long: "payload", encoding: "base64")
         payload: Blob
 
-        @arg(long: "tag", short: "t")
+        @option(long: "tag", short: "t")
         tags: Tags
 
+        @flag(short: "n")
         dryRun: Boolean
     }
     output := {
@@ -75,26 +78,44 @@ tools items get A1 3
 
 ### Paths and arguments
 
+Use at most one binding per input member.
+
+| Binding | Example | Meaning |
+| --- | --- | --- |
+| `@arg(position: 1)` | `A1` | Positional value. `position` is required. |
+| `@option(long: "tag", short: "t")` | `-t sale` or `--tag sale` | Named argument. Each occurrence takes a value. |
+| `@option` on `enabled: Boolean` | `--enabled false` | The Boolean value must be explicit. |
+| `@flag(short: "n")` on `dryRun` | `-n` or `--dry-run` | Scalar Boolean switch. `encoding` is forbidden. |
+
+- Without a binding, scalar Booleans (including aliases) become flags. All
+  other members become options, including lists of Booleans.
+- Options and flags default to the member name in kebab case. Use `long`
+  to override it and `short` to add an alias. Long and short names must be
+  unique across options and flags within a command.
+- Positions start at 1 without gaps. Required positions precede optional
+  ones. Only the last position may repeat.
+- `@required` determines presence on both input and output. Other members
+  are optional, including booleans. Lists take one element per option
+  occurrence or trailing positional value.
 - Each path contains one or more words. Its final word is the verb. Paths
   can share groups. A path cannot duplicate another path or be its prefix.
 - Path words and long names use ASCII kebab case, starting with a lowercase
   letter. Omit leading dashes. Short names are single ASCII letters. Reserve
   the `help` command word and `--help`, `--version`, `-h`, `-V` for clap.
-- Each input member defaults to a long flag: `dryRun` becomes `--dry-run`.
-  `@arg(short: "d")` adds an alias to the default long flag. Long and short
-  names must be unique within each command.
-- Positions start at 1 without gaps. Use either a position or flag names.
-  Required positions precede optional ones. Only the last position may repeat.
-- `@required` determines presence on both input and output. Other members
-  are optional, including booleans. Lists take repeated values, one element
-  per flag occurrence or trailing positional value.
+
+**Migrating named `@arg` bindings:** Keep `@arg(position: N)` for positional
+values. Replace `@arg(short: "t")` with `@option(short: "t")` for named
+values. For a Boolean switch, use `@flag` and remove any `encoding`.
+Update the Smithy imports and rebuild the projection. The planner rejects
+`@arg` with `long`, `short` or a missing `position`.
 
 ### Types
 
 Input and output must be structures, `smithy.api#Unit`, or omitted. Unit
 and omitted shapes have no fields. Members support the types below, named
-aliases and one level of non-sparse lists. The encoding defaults to the
-listed value. An explicit encoding must agree with the element type.
+aliases and one level of non-sparse lists. Encoding defaults to the listed
+value. An explicit `encoding` on `@arg` or `@option` must agree with the
+element type.
 In the JSON projection, `smithy.api#String` is a member `target`. A named
 string alias must declare `"type": "string"`.
 
@@ -132,7 +153,7 @@ Add `derive` entries for individual operations without `@command`:
 ```
 
 Omit `path` for `[kind, kebab-case operation name]`, here `http read-item`.
-Derived inputs follow the same `@arg` rules. Each operation can be selected
+Derived inputs follow the same binding rules. Each operation can be selected
 once. Unknown settings, an empty selection, an operation outside the service
 or a conflict with an explicit command fail planning.
 
@@ -144,7 +165,7 @@ or a conflict with an explicit command fail planning.
   `@sqlPrimaryKey` becomes a required input with its Smithy member name.
   A keyless table fails. Output includes all columns with their original
   requiredness. The example binds `ownerId` at position 1 and `itemId` to
-  `--item-id`. Only the read is selected.
+  `--item-id` (alias `-i`). Only the read is selected.
 
 ## Rust API
 
@@ -153,11 +174,15 @@ let commands = smithplates_cli::plan(&projection, &settings)?;
 ```
 
 Both arguments are `serde_json::Value`. The result is `Result<Plan, String>`.
-`Plan` implements `serde::Serialize`. Commands sort by path, then each
-command lists positions by index, flags by long name and outputs by original
-member name. Field names retain their Smithy spelling. Collisions after
-snake-case conversion, or UpperCamelCase conversion for operations, fail
-with the conflicting names.
+`Plan` implements `serde::Serialize`. Match `Binding::Positional` for positional
+values, `Binding::Option` for named values and `Binding::Flag` for Boolean
+switches. Providers that handled all named inputs as `Flag` must handle
+`Option` separately.
+
+Commands sort by path. Inputs list positions by index, then options and flags
+together by long name. Outputs sort by original member name. Field names
+retain their Smithy spelling. Collisions after snake-case conversion, or
+UpperCamelCase conversion for operations, fail with the conflicting names.
 
 ## Verify
 

@@ -4,6 +4,8 @@ namespace demo
 
 use smithplates.cli#arg
 use smithplates.cli#command
+use smithplates.cli#flag
+use smithplates.cli#option
 
 service Tools {
     version: "1"
@@ -20,15 +22,16 @@ operation PutItem {
         @httpLabel
         key: String
 
-        @arg(long: "detail", short: "d", encoding: "json")
+        @option(long: "detail", short: "d", encoding: "json")
         detail: Document
 
-        @arg(long: "payload", encoding: "base64")
+        @option(long: "payload", encoding: "base64")
         payload: Blob
 
-        @arg(long: "tag", short: "t")
+        @option(long: "tag", short: "t")
         tags: Tags
 
+        @flag(short: "n")
         dryRun: Boolean
     }
     output := {

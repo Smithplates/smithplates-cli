@@ -14,7 +14,7 @@
             "required": true
           },
           "binding": {
-            "Flag": {
+            "Option": {
               "long": "key",
               "short": null
             }
@@ -28,7 +28,7 @@
             "required": false
           },
           "binding": {
-            "Flag": {
+            "Option": {
               "long": "limit",
               "short": null
             }
@@ -131,7 +131,7 @@
             "required": false
           },
           "binding": {
-            "Flag": {
+            "Option": {
               "long": "detail",
               "short": "d"
             }
@@ -147,7 +147,7 @@
           "binding": {
             "Flag": {
               "long": "dry-run",
-              "short": null
+              "short": "n"
             }
           },
           "encoding": "Text"
@@ -159,7 +159,7 @@
             "required": false
           },
           "binding": {
-            "Flag": {
+            "Option": {
               "long": "payload",
               "short": null
             }
@@ -175,7 +175,7 @@
             "required": false
           },
           "binding": {
-            "Flag": {
+            "Option": {
               "long": "tag",
               "short": "t"
             }
