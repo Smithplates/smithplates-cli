@@ -1,0 +1,6 @@
+{
+  "service": "demo.store#Catalog",
+  "derive": [
+    { "operation": "demo.store#FindItem", "kind": "sqlite", "path": ["store", "find"] }
+  ]
+}

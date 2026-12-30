@@ -1,0 +1,206 @@
+{
+  "commands": [
+    {
+      "operation": "demo#ReadItem",
+      "path": [
+        "http",
+        "read-item"
+      ],
+      "inputs": [
+        {
+          "field": {
+            "name": "key",
+            "kind": "String",
+            "required": true
+          },
+          "binding": {
+            "Flag": {
+              "long": "key",
+              "short": null
+            }
+          },
+          "encoding": "Text"
+        },
+        {
+          "field": {
+            "name": "limit",
+            "kind": "Integer",
+            "required": false
+          },
+          "binding": {
+            "Flag": {
+              "long": "limit",
+              "short": null
+            }
+          },
+          "encoding": "Text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "key",
+          "kind": "String",
+          "required": true
+        },
+        {
+          "name": "value",
+          "kind": "String",
+          "required": false
+        }
+      ],
+      "source": "Http"
+    },
+    {
+      "operation": "demo#GetItem",
+      "path": [
+        "items",
+        "get"
+      ],
+      "inputs": [
+        {
+          "field": {
+            "name": "key",
+            "kind": "String",
+            "required": true
+          },
+          "binding": {
+            "Positional": 1
+          },
+          "encoding": "Text"
+        },
+        {
+          "field": {
+            "name": "revision",
+            "kind": "Long",
+            "required": false
+          },
+          "binding": {
+            "Positional": 2
+          },
+          "encoding": "Text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "detail",
+          "kind": "Document",
+          "required": false
+        },
+        {
+          "name": "key",
+          "kind": "String",
+          "required": true
+        },
+        {
+          "name": "payload",
+          "kind": "Blob",
+          "required": false
+        },
+        {
+          "name": "tags",
+          "kind": {
+            "List": "String"
+          },
+          "required": false
+        }
+      ],
+      "source": "Explicit"
+    },
+    {
+      "operation": "demo#PutItem",
+      "path": [
+        "items",
+        "put"
+      ],
+      "inputs": [
+        {
+          "field": {
+            "name": "key",
+            "kind": "String",
+            "required": true
+          },
+          "binding": {
+            "Positional": 1
+          },
+          "encoding": "Text"
+        },
+        {
+          "field": {
+            "name": "detail",
+            "kind": "Document",
+            "required": false
+          },
+          "binding": {
+            "Flag": {
+              "long": "detail",
+              "short": "d"
+            }
+          },
+          "encoding": "Json"
+        },
+        {
+          "field": {
+            "name": "dryRun",
+            "kind": "Boolean",
+            "required": false
+          },
+          "binding": {
+            "Flag": {
+              "long": "dry-run",
+              "short": null
+            }
+          },
+          "encoding": "Text"
+        },
+        {
+          "field": {
+            "name": "payload",
+            "kind": "Blob",
+            "required": false
+          },
+          "binding": {
+            "Flag": {
+              "long": "payload",
+              "short": null
+            }
+          },
+          "encoding": "Base64"
+        },
+        {
+          "field": {
+            "name": "tags",
+            "kind": {
+              "List": "String"
+            },
+            "required": false
+          },
+          "binding": {
+            "Flag": {
+              "long": "tag",
+              "short": "t"
+            }
+          },
+          "encoding": "Text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "accepted",
+          "kind": "Boolean",
+          "required": true
+        },
+        {
+          "name": "key",
+          "kind": "String",
+          "required": true
+        },
+        {
+          "name": "revision",
+          "kind": "Long",
+          "required": false
+        }
+      ],
+      "source": "Explicit"
+    }
+  ]
+}

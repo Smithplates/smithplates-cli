@@ -1,0 +1,16 @@
+[package]
+name = "smithplates-cli"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101"
+license = "MIT"
+description = "Plan typed CLI commands from Smithy 2.0 JSON projections"
+publish = false
+
+[dependencies]
+heck = "0.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[lints.rust]
+unsafe_code = "forbid"

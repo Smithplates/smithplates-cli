@@ -1,0 +1,106 @@
+{
+  "smithy": "2.0",
+  "shapes": {
+    "demo.store#Catalog": {
+      "type": "service",
+      "version": "1",
+      "operations": [
+        {
+          "target": "demo.store#DeleteItem"
+        },
+        {
+          "target": "demo.store#FindItem"
+        }
+      ],
+      "traits": {
+        "smithplates.codegen.sql#sqlService": {}
+      }
+    },
+    "demo.store#DeleteItem": {
+      "type": "operation",
+      "input": {
+        "target": "smithplates.codegen.sql#DerivedStruct"
+      },
+      "output": {
+        "target": "demo.store#DeleteItemOutput"
+      },
+      "traits": {
+        "smithplates.codegen.sql#sqlDeriveDelete": {
+          "targetTable": "demo.store#Item"
+        }
+      }
+    },
+    "demo.store#DeleteItemOutput": {
+      "type": "structure",
+      "members": {
+        "deleted": {
+          "target": "smithy.api#Boolean",
+          "traits": {
+            "smithy.api#required": {}
+          }
+        }
+      },
+      "traits": {
+        "smithy.api#output": {}
+      }
+    },
+    "demo.store#FindItem": {
+      "type": "operation",
+      "input": {
+        "target": "smithplates.codegen.sql#DerivedStruct"
+      },
+      "output": {
+        "target": "demo.store#Item"
+      },
+      "traits": {
+        "smithplates.codegen.sql#sqlDeriveSelectOne": {
+          "targetTable": "demo.store#Item"
+        },
+        "smithy.api#readonly": {}
+      }
+    },
+    "demo.store#Item": {
+      "type": "structure",
+      "members": {
+        "ownerId": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithplates.cli#arg": {
+              "position": 1
+            },
+            "smithplates.codegen.sql#sqlPrimaryKey": {},
+            "smithy.api#required": {}
+          }
+        },
+        "itemId": {
+          "target": "smithy.api#Integer",
+          "traits": {
+            "smithplates.codegen.sql#sqlPrimaryKey": {},
+            "smithy.api#required": {}
+          }
+        },
+        "title": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#required": {}
+          }
+        },
+        "archived": {
+          "target": "smithy.api#Boolean"
+        }
+      },
+      "traits": {
+        "smithplates.codegen.sql#sqlTable": {
+          "name": "items"
+        }
+      }
+    },
+    "smithplates.codegen.sql#DerivedStruct": {
+      "type": "structure",
+      "members": {},
+      "traits": {
+        "smithy.api#documentation": "Sentinel input shape for @sqlDeriveInsert, @sqlDeriveUpdate, @sqlDeriveDelete, and @sqlDeriveSelectOne operations. Do not add\nmembers; fields are derived from the target @sqlTable at code-generation time. Use as the\noperation input: `input: DerivedStruct` (with `use smithplates.codegen.sql#DerivedStruct`).\nFor @sqlDeriveUpdate, codegen expands a structure with `whereClause` (primary key members)\nand `updateFields` (non-primary-key, non-database-managed columns). For @sqlDeriveDelete and\n@sqlDeriveSelectOne, codegen expands a structure with `whereClause` (primary key members only).\nSentinel output shape for @sqlDeriveSelect operations. Do not add members; fields are derived\nfrom the operation `@sqlDeriveSelect` projections at code-generation time.\n"
+      }
+    }
+  }
+}

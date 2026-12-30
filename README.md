@@ -1,0 +1,187 @@
+# smithplates-cli
+
+Define nested commands in Smithy. The Rust library validates a Smithy 2.0 JSON
+projection and returns typed command metadata. A provider such as
+`smithplates-cli-rust` can use that metadata to generate a parser and handlers.
+Planning performs no I/O and executes no operations.
+
+## Try the examples
+
+With Rust 1.101.0, run the metadata inspector from this checkout. It reads a
+settings file and a projection on stdin. The checked-in projections let you
+run these commands without a Smithy installation.
+
+```sh
+cargo run --locked --example inspect -- examples/settings.json < examples/tools.json
+cargo run --locked --example inspect -- examples/derive.json < examples/tools.json
+cargo run --locked --example inspect -- examples/sqlite/settings.json < examples/sqlite/store.json
+```
+
+| Settings | Service | Command paths |
+| --- | --- | --- |
+| [Explicit](examples/settings.json) | `demo#Tools` | `items get`, `items put` |
+| [HTTP](examples/derive.json) | `demo#Tools` | `http read-item`, `items get`, `items put` |
+| [SQLite](examples/sqlite/settings.json) | `demo.store#Catalog` | `store find` |
+
+See the [combined metadata snapshot](tests/snapshots/tools.json) for the
+complete inputs, outputs and bindings.
+
+## Declare a command
+
+Import [models/smithplates.cli.smithy](models/smithplates.cli.smithy) when
+assembling the service. This file is the standalone model asset. Verify its
+bytes against a trusted checkout with `sha256sum -c SHA256SUMS`.
+
+```smithy
+use smithplates.cli#command
+use smithplates.cli#arg
+
+@command(path: ["items", "put"])
+operation PutItem {
+    input := {
+        @required
+        @arg(position: 1)
+        key: String
+
+        @arg(long: "detail", short: "d", encoding: "json")
+        detail: Document
+
+        @arg(long: "payload", encoding: "base64")
+        payload: Blob
+
+        @arg(long: "tag", short: "t")
+        tags: Tags
+
+        dryRun: Boolean
+    }
+    output := {
+        @required
+        accepted: Boolean
+    }
+}
+
+list Tags {
+    member: String
+}
+```
+
+The [full model](examples/tools.smithy) also declares `items get` with a
+required key and an optional revision. Example arguments for a generated CLI:
+
+```sh
+tools items put A1 -d '{"color":"blue"}' --payload SGVsbG8= -t sale -t new --dry-run
+tools items get A1 3
+```
+
+### Paths and arguments
+
+- Each path contains one or more words. Its final word is the verb. Paths
+  can share groups. A path cannot duplicate another path or be its prefix.
+- Path words and long names use ASCII kebab case, starting with a lowercase
+  letter. Omit leading dashes. Short names are single ASCII letters. Reserve
+  the `help` command word and `--help`, `--version`, `-h`, `-V` for clap.
+- Each input member defaults to a long flag: `dryRun` becomes `--dry-run`.
+  `@arg(short: "d")` adds an alias to the default long flag. Long and short
+  names must be unique within each command.
+- Positions start at 1 without gaps. Use either a position or flag names.
+  Required positions precede optional ones. Only the last position may repeat.
+- `@required` determines presence on both input and output. Other members
+  are optional, including booleans. Lists take repeated values, one element
+  per flag occurrence or trailing positional value.
+
+### Types
+
+Input and output must be structures, `smithy.api#Unit`, or omitted. Unit
+and omitted shapes have no fields. Members support the types below, named
+aliases and one level of non-sparse lists. The encoding defaults to the
+listed value. An explicit encoding must agree with the element type.
+
+| Smithy type | Argument encoding |
+| --- | --- |
+| `String`, `Boolean`, `Byte`, `Short`, `Integer`, `Long`, `Float`, `Double` | `text` |
+| `Document` | `json` |
+| `Blob` | `base64` |
+
+The planner rejects nested structures, nested lists, maps, unions, enums,
+timestamps, arbitrary-precision numbers, streams, `@default` and
+`@clientOptional`. Flatten mixins before planning. Providers handle
+runtime parsing and any further transport or language restrictions.
+
+## Select operations
+
+Pass `{"service":"demo#Tools"}` to include only operations with `@command`
+in that service, including its resources. HTTP traits alone expose nothing.
+Add `derive` entries for individual operations without `@command`:
+
+```json
+{
+  "service": "demo#Tools",
+  "derive": [
+    {"operation": "demo#ReadItem", "kind": "http", "path": ["items", "read"]}
+  ]
+}
+```
+
+Omit `path` for `[kind, kebab-case operation name]`, here `http read-item`.
+Derived inputs follow the same `@arg` rules. Each operation can be selected
+once. Unknown settings, an empty selection, an operation outside the service
+or a conflict with an explicit command fail planning.
+
+- **HTTP:** select an `@http` GET operation with an absolute URI path. Its
+  declared input and output supply the fields. `DeleteItem` stays excluded.
+- **SQLite:** the [store model](examples/sqlite/store.smithy) uses the
+  Smithplates SQL traits. Select `@sqlDeriveSelectOne` without joins, with
+  `DerivedStruct` input and its target `@sqlTable` as output. Every
+  `@sqlPrimaryKey` becomes a required input with its Smithy member name.
+  A keyless table fails. Output includes all columns with their original
+  requiredness. The example binds `ownerId` at position 1 and `itemId` to
+  `--item-id`. Only the read is selected.
+
+## Rust API
+
+```rust
+let commands = smithplates_cli::plan(&projection, &settings)?;
+```
+
+Both arguments are `serde_json::Value`. The result is `Result<Plan, String>`.
+`Plan` implements `serde::Serialize`. Commands sort by path, then each
+command lists positions by index, flags by long name and outputs by original
+member name. Field names retain their Smithy spelling. Collisions after
+snake-case conversion, or UpperCamelCase conversion for operations, fail
+with the conflicting names.
+
+## Verify
+
+```sh
+cargo fmt --all --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+To verify the model asset with the Smithy CLI (tested with 1.71.0):
+
+```sh
+smithy build
+cargo run --locked --example inspect -- examples/derive.json \
+  < target/smithy/source/model/model.json > target/commands.json
+diff -u tests/snapshots/tools.json target/commands.json
+```
+
+To refresh the tools projection:
+
+```sh
+smithy ast --no-config --flatten models/smithplates.cli.smithy examples/tools.smithy \
+  > examples/tools.json
+```
+
+For SQLite, set `SQL_MODELS` to the directory containing the two Smithplates
+SQL model assets. The example projection keeps the service shapes and the
+input sentinel. Rebuild it with the Smithy CLI and `jq`:
+
+```sh
+smithy ast --no-config --flatten models/smithplates.cli.smithy \
+  "$SQL_MODELS/smithplates.codegen.sql.smithy" \
+  "$SQL_MODELS/smithplates.codegen.sql.service.smithy" examples/sqlite/store.smithy |
+  jq '.shapes |= with_entries(select(.key | startswith("demo.store#") or . == "smithplates.codegen.sql#DerivedStruct"))' \
+  > examples/sqlite/store.json
+```

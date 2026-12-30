@@ -1,0 +1,6 @@
+{
+  "service": "demo#Tools",
+  "derive": [
+    { "operation": "demo#ReadItem", "kind": "http" }
+  ]
+}

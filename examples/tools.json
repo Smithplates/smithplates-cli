@@ -1,0 +1,381 @@
+{
+    "smithy": "2.0",
+    "shapes": {
+        "demo#DeleteItem": {
+            "type": "operation",
+            "input": {
+                "target": "demo#DeleteItemInput"
+            },
+            "output": {
+                "target": "smithy.api#Unit"
+            },
+            "traits": {
+                "smithy.api#http": {
+                    "method": "DELETE",
+                    "uri": "/items/{key}",
+                    "code": 204
+                },
+                "smithy.api#idempotent": {}
+            }
+        },
+        "demo#DeleteItemInput": {
+            "type": "structure",
+            "members": {
+                "key": {
+                    "target": "smithy.api#String",
+                    "traits": {
+                        "smithy.api#httpLabel": {},
+                        "smithy.api#required": {}
+                    }
+                }
+            },
+            "traits": {
+                "smithy.api#input": {}
+            }
+        },
+        "demo#GetItem": {
+            "type": "operation",
+            "input": {
+                "target": "demo#GetItemInput"
+            },
+            "output": {
+                "target": "demo#GetItemOutput"
+            },
+            "traits": {
+                "smithplates.cli#command": {
+                    "path": [
+                        "items",
+                        "get"
+                    ]
+                },
+                "smithy.api#http": {
+                    "method": "GET",
+                    "uri": "/items/{key}/history",
+                    "code": 200
+                },
+                "smithy.api#readonly": {}
+            }
+        },
+        "demo#GetItemInput": {
+            "type": "structure",
+            "members": {
+                "key": {
+                    "target": "smithy.api#String",
+                    "traits": {
+                        "smithplates.cli#arg": {
+                            "position": 1
+                        },
+                        "smithy.api#httpLabel": {},
+                        "smithy.api#required": {}
+                    }
+                },
+                "revision": {
+                    "target": "smithy.api#Long",
+                    "traits": {
+                        "smithplates.cli#arg": {
+                            "position": 2
+                        },
+                        "smithy.api#httpQuery": "revision"
+                    }
+                }
+            },
+            "traits": {
+                "smithy.api#input": {}
+            }
+        },
+        "demo#GetItemOutput": {
+            "type": "structure",
+            "members": {
+                "key": {
+                    "target": "smithy.api#String",
+                    "traits": {
+                        "smithy.api#required": {}
+                    }
+                },
+                "detail": {
+                    "target": "smithy.api#Document"
+                },
+                "payload": {
+                    "target": "smithy.api#Blob"
+                },
+                "tags": {
+                    "target": "demo#Tags"
+                }
+            },
+            "traits": {
+                "smithy.api#output": {}
+            }
+        },
+        "demo#PutItem": {
+            "type": "operation",
+            "input": {
+                "target": "demo#PutItemInput"
+            },
+            "output": {
+                "target": "demo#PutItemOutput"
+            },
+            "traits": {
+                "smithplates.cli#command": {
+                    "path": [
+                        "items",
+                        "put"
+                    ]
+                },
+                "smithy.api#http": {
+                    "method": "PUT",
+                    "uri": "/items/{key}",
+                    "code": 200
+                },
+                "smithy.api#idempotent": {}
+            }
+        },
+        "demo#PutItemInput": {
+            "type": "structure",
+            "members": {
+                "key": {
+                    "target": "smithy.api#String",
+                    "traits": {
+                        "smithplates.cli#arg": {
+                            "position": 1
+                        },
+                        "smithy.api#httpLabel": {},
+                        "smithy.api#required": {}
+                    }
+                },
+                "detail": {
+                    "target": "smithy.api#Document",
+                    "traits": {
+                        "smithplates.cli#arg": {
+                            "long": "detail",
+                            "short": "d",
+                            "encoding": "json"
+                        }
+                    }
+                },
+                "payload": {
+                    "target": "smithy.api#Blob",
+                    "traits": {
+                        "smithplates.cli#arg": {
+                            "long": "payload",
+                            "encoding": "base64"
+                        }
+                    }
+                },
+                "tags": {
+                    "target": "demo#Tags",
+                    "traits": {
+                        "smithplates.cli#arg": {
+                            "long": "tag",
+                            "short": "t"
+                        }
+                    }
+                },
+                "dryRun": {
+                    "target": "smithy.api#Boolean"
+                }
+            },
+            "traits": {
+                "smithy.api#input": {}
+            }
+        },
+        "demo#PutItemOutput": {
+            "type": "structure",
+            "members": {
+                "key": {
+                    "target": "smithy.api#String",
+                    "traits": {
+                        "smithy.api#required": {}
+                    }
+                },
+                "accepted": {
+                    "target": "smithy.api#Boolean",
+                    "traits": {
+                        "smithy.api#required": {}
+                    }
+                },
+                "revision": {
+                    "target": "smithy.api#Long"
+                }
+            },
+            "traits": {
+                "smithy.api#output": {}
+            }
+        },
+        "demo#ReadItem": {
+            "type": "operation",
+            "input": {
+                "target": "demo#ReadItemInput"
+            },
+            "output": {
+                "target": "demo#ReadItemOutput"
+            },
+            "traits": {
+                "smithy.api#http": {
+                    "method": "GET",
+                    "uri": "/items/{key}",
+                    "code": 200
+                },
+                "smithy.api#readonly": {}
+            }
+        },
+        "demo#ReadItemInput": {
+            "type": "structure",
+            "members": {
+                "key": {
+                    "target": "smithy.api#String",
+                    "traits": {
+                        "smithy.api#httpLabel": {},
+                        "smithy.api#required": {}
+                    }
+                },
+                "limit": {
+                    "target": "smithy.api#Integer",
+                    "traits": {
+                        "smithy.api#httpQuery": "limit"
+                    }
+                }
+            },
+            "traits": {
+                "smithy.api#input": {}
+            }
+        },
+        "demo#ReadItemOutput": {
+            "type": "structure",
+            "members": {
+                "key": {
+                    "target": "smithy.api#String",
+                    "traits": {
+                        "smithy.api#required": {}
+                    }
+                },
+                "value": {
+                    "target": "smithy.api#String"
+                }
+            },
+            "traits": {
+                "smithy.api#output": {}
+            }
+        },
+        "demo#Tags": {
+            "type": "list",
+            "member": {
+                "target": "smithy.api#String"
+            }
+        },
+        "demo#Tools": {
+            "type": "service",
+            "version": "1",
+            "operations": [
+                {
+                    "target": "demo#DeleteItem"
+                },
+                {
+                    "target": "demo#GetItem"
+                },
+                {
+                    "target": "demo#PutItem"
+                },
+                {
+                    "target": "demo#ReadItem"
+                }
+            ]
+        },
+        "smithplates.cli#CommandName": {
+            "type": "string",
+            "traits": {
+                "smithy.api#pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+            }
+        },
+        "smithplates.cli#CommandPath": {
+            "type": "list",
+            "member": {
+                "target": "smithplates.cli#CommandName"
+            },
+            "traits": {
+                "smithy.api#length": {
+                    "min": 1
+                }
+            }
+        },
+        "smithplates.cli#Encoding": {
+            "type": "enum",
+            "members": {
+                "TEXT": {
+                    "target": "smithy.api#Unit",
+                    "traits": {
+                        "smithy.api#enumValue": "text"
+                    }
+                },
+                "JSON": {
+                    "target": "smithy.api#Unit",
+                    "traits": {
+                        "smithy.api#enumValue": "json"
+                    }
+                },
+                "BASE64": {
+                    "target": "smithy.api#Unit",
+                    "traits": {
+                        "smithy.api#enumValue": "base64"
+                    }
+                }
+            }
+        },
+        "smithplates.cli#arg": {
+            "type": "structure",
+            "members": {
+                "position": {
+                    "target": "smithy.api#Integer",
+                    "traits": {
+                        "smithy.api#documentation": "One-based position. Cannot be combined with long or short.",
+                        "smithy.api#range": {
+                            "min": 1
+                        }
+                    }
+                },
+                "long": {
+                    "target": "smithplates.cli#CommandName",
+                    "traits": {
+                        "smithy.api#documentation": "Flag name without --. Defaults to the member name in kebab case."
+                    }
+                },
+                "short": {
+                    "target": "smithy.api#String",
+                    "traits": {
+                        "smithy.api#documentation": "Optional single-letter alias without -.",
+                        "smithy.api#pattern": "^[A-Za-z]$"
+                    }
+                },
+                "encoding": {
+                    "target": "smithplates.cli#Encoding",
+                    "traits": {
+                        "smithy.api#documentation": "Encoding of one value, or of each element for repeated arguments."
+                    }
+                }
+            },
+            "traits": {
+                "smithy.api#documentation": "Bind a structure member when the structure is used as command input.",
+                "smithy.api#trait": {
+                    "selector": "structure > member"
+                }
+            }
+        },
+        "smithplates.cli#command": {
+            "type": "structure",
+            "members": {
+                "path": {
+                    "target": "smithplates.cli#CommandPath",
+                    "traits": {
+                        "smithy.api#documentation": "Command groups followed by the verb, e.g. [\"items\", \"put\"].",
+                        "smithy.api#required": {}
+                    }
+                }
+            },
+            "traits": {
+                "smithy.api#documentation": "Expose this operation at an explicit CLI path.",
+                "smithy.api#trait": {
+                    "selector": "operation"
+                }
+            }
+        }
+    }
+}

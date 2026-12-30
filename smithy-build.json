@@ -1,0 +1,6 @@
+{
+  "version": "1.0",
+  "imports": ["models/smithplates.cli.smithy"],
+  "sources": ["examples/tools.smithy"],
+  "outputDirectory": "target/smithy"
+}
