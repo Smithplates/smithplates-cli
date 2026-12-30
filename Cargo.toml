@@ -5,6 +5,7 @@ edition = "2024"
 rust-version = "1.101"
 license = "MIT"
 description = "Plan typed CLI commands from Smithy 2.0 JSON projections"
+repository = "https://github.com/Smithplates/smithplates-cli"
 publish = false
 
 [dependencies]
