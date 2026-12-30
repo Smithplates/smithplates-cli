@@ -3,6 +3,7 @@ $version: "2.0"
 namespace demo.store
 
 use smithplates.cli#arg
+use smithplates.cli#option
 use smithplates.codegen.sql#DerivedStruct
 use smithplates.codegen.sql#sqlDeriveDelete
 use smithplates.codegen.sql#sqlDeriveSelectOne
@@ -25,6 +26,7 @@ structure Item {
 
     @required
     @sqlPrimaryKey
+    @option(short: "i")
     itemId: Integer
 
     @required

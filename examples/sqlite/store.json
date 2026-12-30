@@ -75,6 +75,9 @@
         "itemId": {
           "target": "smithy.api#Integer",
           "traits": {
+            "smithplates.cli#option": {
+              "short": "i"
+            },
             "smithplates.codegen.sql#sqlPrimaryKey": {},
             "smithy.api#required": {}
           }

@@ -6,6 +6,8 @@ use smithplates_cli::{Binding, Encoding, Kind, Source, plan};
 
 const COMMAND: &str = "smithplates.cli#command";
 const ARG: &str = "smithplates.cli#arg";
+const OPTION: &str = "smithplates.cli#option";
+const FLAG: &str = "smithplates.cli#flag";
 const REQUIRED: &str = "smithy.api#required";
 
 fn settings() -> Value {
@@ -79,7 +81,7 @@ fn scalars_and_aliases_match_across_inputs_and_outputs() {
         let shapes = &mut model["shapes"];
         shapes["demo#Alias"] = json!({"type":name.to_lowercase()});
         shapes["demo#GetItemInput"]["members"] = json!({
-            "newValue": {"target":"demo#Alias", "traits":{(REQUIRED):{}, (ARG):{"short":"n"}}},
+            "newValue": {"target":"demo#Alias", "traits":{(REQUIRED):{}, (OPTION):{"short":"n"}}},
             "oldValue": {"target":format!("smithy.api#{name}")}
         });
         shapes["demo#GetItem"]["output"]["target"] = json!("demo#GetItemInput");
@@ -95,12 +97,61 @@ fn scalars_and_aliases_match_across_inputs_and_outputs() {
         assert!(!command.outputs[1].required);
         assert_eq!(
             command.inputs[0].binding,
-            Binding::Flag {
+            Binding::Option {
                 long: "new-value".into(),
                 short: Some('n')
             }
         );
+        if kind == Kind::Boolean {
+            assert!(matches!(command.inputs[1].binding, Binding::Flag { .. }));
+        } else {
+            assert!(matches!(command.inputs[1].binding, Binding::Option { .. }));
+        }
     }
+}
+
+#[test]
+fn boolean_aliases_support_all_bindings_and_lists_default_to_options() {
+    let mut model = tools();
+    let shapes = &mut model["shapes"];
+    shapes["demo#Switch"] = json!({"type":"boolean"});
+    shapes["demo#Switches"] = json!({"type":"list","member":{"target":"demo#Switch"}});
+    shapes["demo#GetItemInput"]["members"] = json!({
+        "first": {"target":"demo#Switch", "traits":{(ARG):{"position":1,"encoding":"text"}}},
+        "dryRun": {"target":"demo#Switch"},
+        "enabled": {"target":"demo#Switch", "traits":{(OPTION):{}}},
+        "verbose": {"target":"demo#Switch", "traits":{(FLAG):{"long":"all","short":"a"},(REQUIRED):{}}},
+        "values": {"target":"demo#Switches"}
+    });
+    let inputs = &plan(&model, &settings()).unwrap().commands[0].inputs;
+    assert!(inputs.iter().all(|input| input.encoding == Encoding::Text));
+    assert!(inputs[1].field.required);
+    assert_eq!(inputs[4].field.kind, Kind::List(Box::new(Kind::Boolean)));
+    assert_eq!(
+        inputs
+            .iter()
+            .map(|input| &input.binding)
+            .collect::<Vec<_>>(),
+        [
+            &Binding::Positional(1),
+            &Binding::Flag {
+                long: "all".into(),
+                short: Some('a')
+            },
+            &Binding::Flag {
+                long: "dry-run".into(),
+                short: None
+            },
+            &Binding::Option {
+                long: "enabled".into(),
+                short: None
+            },
+            &Binding::Option {
+                long: "values".into(),
+                short: None
+            },
+        ]
+    );
 }
 
 #[test]
@@ -118,13 +169,14 @@ fn repeated_values_keep_element_encodings_and_requiredness() {
         members["revision"]["traits"][REQUIRED] = json!({});
         let result = plan(&model, &settings()).unwrap();
         let positional = &result.commands[0].inputs[1];
-        let flag = &result.commands[1].inputs[4];
+        let option = &result.commands[1].inputs[4];
         assert!(positional.field.required);
-        assert!(!flag.field.required);
+        assert!(!option.field.required);
         assert_eq!(positional.binding, Binding::Positional(2));
+        assert!(matches!(option.binding, Binding::Option { .. }));
         assert_eq!(positional.field.kind, Kind::List(Box::new(kind)));
-        assert_eq!(flag.field.kind, positional.field.kind);
-        assert_eq!((positional.encoding, flag.encoding), (encoding, encoding));
+        assert_eq!(option.field.kind, positional.field.kind);
+        assert_eq!((positional.encoding, option.encoding), (encoding, encoding));
     }
 }
 
@@ -168,20 +220,65 @@ fn paths_require_explicit_valid_words() {
 }
 
 #[test]
-fn invalid_argument_metadata_reports_operation_structure_and_member() {
+fn positional_metadata_requires_a_one_based_integer_and_matching_encoding() {
     for (arg, expected) in [
         (json!(null), "object"),
         (json!({"alias":"k"}), "unknown field"),
-        (json!({"position":1, "long":"key"}), "cannot be combined"),
-        (json!({"position":1, "short":"k"}), "cannot be combined"),
+        (json!({"position":null}), "positive"),
         (json!({"position":0}), "positive"),
         (json!({"position":-1}), "positive"),
         (json!({"position":1.5}), "positive"),
         (json!({"position":"1"}), "positive"),
+        (json!({"position":2147483648_u64}), "positive"),
+        (json!({"position":1,"encoding":"json"}), "expected text"),
+        (json!({"position":1,"encoding":null}), "expected text"),
+    ] {
+        let mut model = tools();
+        model["shapes"]["demo#PutItemInput"]["members"]["key"]["traits"][ARG] = arg;
+        reject(
+            &model,
+            &settings(),
+            &[
+                "demo#PutItem input",
+                "demo#PutItemInput$key",
+                "@arg",
+                expected,
+            ],
+        );
+    }
+}
+
+#[test]
+fn legacy_named_arg_reports_how_to_migrate() {
+    for arg in [
+        json!({}),
+        json!({"encoding":"text"}),
+        json!({"long":"key"}),
+        json!({"short":"k"}),
+        json!({"position":1,"long":"key"}),
+        json!({"position":1,"short":"k"}),
+    ] {
+        let mut model = tools();
+        model["shapes"]["demo#PutItemInput"]["members"]["key"]["traits"][ARG] = arg;
+        reject(
+            &model,
+            &settings(),
+            &["$key", "@arg", "position", "@option", "@flag"],
+        );
+    }
+}
+
+#[test]
+fn named_bindings_validate_their_fields_and_names() {
+    for (value, expected) in [
+        (json!(null), "object"),
+        (json!({"alias":"k"}), "unknown field"),
+        (json!({"position":1}), "unknown field"),
         (json!({"long":null}), "string"),
         (json!({"long":"-key"}), "invalid long"),
         (json!({"long":"my--key"}), "invalid long"),
         (json!({"long":"myKey"}), "invalid long"),
+        (json!({"short":null}), "ASCII"),
         (json!({"short":"ab"}), "ASCII"),
         (json!({"short":"3"}), "ASCII"),
         (json!({"short":"ø"}), "ASCII"),
@@ -189,42 +286,83 @@ fn invalid_argument_metadata_reports_operation_structure_and_member() {
         (json!({"long":"version"}), "reserved"),
         (json!({"short":"h"}), "reserved"),
         (json!({"short":"V"}), "reserved"),
-        (json!({"encoding":"json"}), "expected text"),
-        (json!({"encoding":"base64"}), "expected text"),
-        (json!({"encoding":"utf8"}), "incompatible"),
+    ] {
+        for (id, name) in [(OPTION, "@option"), (FLAG, "@flag")] {
+            let mut model = tools();
+            model["shapes"]["demo#PutItemInput"]["members"]["dryRun"]["traits"] =
+                json!({(id):value});
+            reject(
+                &model,
+                &settings(),
+                &[
+                    "demo#PutItem input",
+                    "demo#PutItemInput$dryRun",
+                    name,
+                    expected,
+                ],
+            );
+        }
+    }
+}
+
+#[test]
+fn flags_require_scalar_booleans_and_take_no_encoding() {
+    for target in ["smithy.api#String", "demo#Tags"] {
+        let mut model = tools();
+        model["shapes"]["demo#Tags"]["member"]["target"] = json!("smithy.api#Boolean");
+        model["shapes"]["demo#PutItemInput"]["members"]["dryRun"]["target"] = json!(target);
+        reject(&model, &settings(), &["$dryRun", "@flag", "scalar Boolean"]);
+    }
+    let mut model = tools();
+    model["shapes"]["demo#PutItemInput"]["members"]["dryRun"]["traits"][FLAG]["encoding"] =
+        json!("text");
+    reject(&model, &settings(), &["$dryRun", "@flag", "encoding"]);
+}
+
+#[test]
+fn projected_members_cannot_combine_bindings() {
+    for traits in [
+        json!({(ARG):{"position":2}, (OPTION):{}}),
+        json!({(ARG):{"position":2}, (FLAG):{}}),
+        json!({(OPTION):{}, (FLAG):{}}),
+        json!({(ARG):{"position":2}, (OPTION):{}, (FLAG):{}}),
     ] {
         let mut model = tools();
-        model["shapes"]["demo#PutItemInput"]["members"]["key"]["traits"][ARG] = arg;
+        model["shapes"]["demo#PutItemInput"]["members"]["dryRun"]["traits"] = traits;
         reject(
             &model,
             &settings(),
-            &["demo#PutItem input", "demo#PutItemInput$key", expected],
+            &["demo#PutItem input", "demo#PutItemInput$dryRun", "conflict"],
         );
     }
 }
 
 #[test]
-fn flags_must_be_unique_including_implicit_names() {
-    for (arg, expected) in [
-        (json!({"long":"dry-run"}), "--dry-run"),
-        (json!({"short":"t"}), "-t"),
-        (json!({"long":"payload"}), "--payload"),
+fn options_and_flags_share_long_and_short_names_including_implicit_names() {
+    for (option, expected, other) in [
+        (json!({"long":"dry-run"}), "--dry-run", "dryRun"),
+        (json!({"short":"n"}), "-n", "dryRun"),
+        (json!({"short":"t"}), "-t", "tags"),
+        (json!({"long":"payload"}), "--payload", "payload"),
+        (json!({"long":"verbose"}), "--verbose", "verbose"),
     ] {
         let mut model = tools();
-        model["shapes"]["demo#PutItemInput"]["members"]["detail"]["traits"][ARG] = arg;
+        let members = &mut model["shapes"]["demo#PutItemInput"]["members"];
+        members["verbose"] = json!({"target":"smithy.api#Boolean"});
+        members["detail"]["traits"][OPTION] = option;
         reject(
             &model,
             &settings(),
-            &["demo#PutItem", "duplicate flag", expected, "detail"],
+            &["demo#PutItem", "duplicate", expected, "detail", other],
         );
     }
 }
 
 #[test]
-fn explicit_names_can_avoid_reserved_flags() {
+fn explicit_names_can_avoid_reserved_names() {
     let mut model = tools();
     model["shapes"]["demo#PutItemInput"]["members"]["help"] = json!({
-        "target":"smithy.api#String","traits":{(ARG):{"long":"help-text","short":"H"}}
+        "target":"smithy.api#String","traits":{(OPTION):{"long":"help-text","short":"H"}}
     });
     assert!(plan(&model, &settings()).is_ok());
 }
@@ -279,7 +417,7 @@ fn operation_and_member_names_must_remain_distinct() {
         let members = &mut model["shapes"][&id]["members"];
         members["nameTag"] = json!({"target":"smithy.api#String"});
         members["name_tag"] =
-            json!({"target":"smithy.api#String","traits":{(ARG):{"long":"other"}}});
+            json!({"target":"smithy.api#String","traits":{(OPTION):{"long":"other"}}});
         reject(
             &model,
             &settings(),
