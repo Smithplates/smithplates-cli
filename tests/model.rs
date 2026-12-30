@@ -2,6 +2,7 @@ mod common;
 
 use common::{reject, tools};
 use serde_json::{Value, json};
+use smithplates_cli::plan;
 
 fn settings() -> Value {
     json!({"service":"demo#Tools"})
@@ -98,6 +99,134 @@ fn unknown_targets_and_unsupported_shapes_report_the_member() {
                 target,
                 expected,
             ],
+        );
+    }
+}
+
+#[test]
+fn absolute_prelude_ids_are_targets_only() {
+    for ty in ["smithy.api#String", "smithy.api#Integer", "smithy.api#Blob"] {
+        let mut model = tools();
+        let shapes = &mut model["shapes"];
+        shapes["demo#Alias"] = json!({"type":ty});
+        shapes["demo#GetItemInput"]["members"]["key"]["target"] = json!("demo#Alias");
+        reject(
+            &model,
+            &settings(),
+            &["demo#GetItemInput$key", "demo#Alias", ty],
+        );
+    }
+    let mut model = tools();
+    model["shapes"]["demo#BadElement"] = json!({"type":"smithy.api#String"});
+    model["shapes"]["demo#Tags"]["member"]["target"] = json!("demo#BadElement");
+    reject(
+        &model,
+        &settings(),
+        &["demo#Tags$member", "demo#BadElement", "smithy.api#String"],
+    );
+}
+
+#[test]
+fn projected_prelude_declarations_must_match_their_ids() {
+    let mut model = tools();
+    let expected = plan(&model, &settings()).unwrap();
+    model["shapes"]["smithy.api#String"] = json!({"type":"string"});
+    assert_eq!(plan(&model, &settings()).unwrap(), expected);
+    model["shapes"]["smithy.api#String"]["type"] = json!("integer");
+    reject(
+        &model,
+        &settings(),
+        &["smithy.api#String", "expected type string", "integer"],
+    );
+}
+
+#[test]
+fn constraints_on_selected_members_and_aliases_are_diagnosed() {
+    for (structure, member, ty, id, value) in [
+        (
+            "demo#GetItemInput",
+            "revision",
+            "long",
+            "smithy.api#range",
+            json!({"min":1}),
+        ),
+        (
+            "demo#GetItemOutput",
+            "payload",
+            "blob",
+            "smithy.api#length",
+            json!({"max":64}),
+        ),
+        (
+            "demo#PutItemInput",
+            "key",
+            "string",
+            "smithy.api#pattern",
+            json!("^[A-Z]+$"),
+        ),
+        (
+            "demo#PutItemOutput",
+            "accepted",
+            "boolean",
+            "smithy.api#sensitive",
+            json!({}),
+        ),
+    ] {
+        let location = format!("{structure}${member}");
+        let mut model = tools();
+        model["shapes"][structure]["members"][member]["traits"][id] = value.clone();
+        reject(&model, &settings(), &[&location, id]);
+
+        let mut model = tools();
+        model["shapes"]["demo#Alias"] = json!({"type":ty, "traits":{(id):value}});
+        model["shapes"][structure]["members"][member]["target"] = json!("demo#Alias");
+        reject(&model, &settings(), &[&location, "demo#Alias", id]);
+    }
+}
+
+#[test]
+fn check_list_fields_lists_elements_and_element_targets() {
+    for (location, id, value) in [
+        (
+            "/demo#GetItemOutput/members/tags",
+            "smithy.api#length",
+            json!({"min":1}),
+        ),
+        ("/demo#Tags", "smithy.api#uniqueItems", json!({})),
+        ("/demo#Tags", "smithy.api#sensitive", json!({})),
+        ("/demo#Tags/member", "smithy.api#pattern", json!("^tag-")),
+        ("/demo#Tags/member", "smithy.api#sensitive", json!({})),
+        ("/demo#Tag", "smithy.api#length", json!({"max":20})),
+        ("/demo#Tag", "smithy.api#sensitive", json!({})),
+    ] {
+        let mut model = tools();
+        let shapes = &mut model["shapes"];
+        shapes["demo#Tag"] = json!({"type":"string"});
+        shapes["demo#Tags"]["member"]["target"] = json!("demo#Tag");
+        shapes.pointer_mut(location).unwrap()["traits"][id] = value;
+        reject(
+            &model,
+            &settings(),
+            &["demo#GetItem output", "demo#GetItemOutput$tags", id],
+        );
+    }
+}
+
+#[test]
+fn sensitive_containers_and_projected_prelude_targets_are_rejected() {
+    for shape in [
+        "demo#GetItem",
+        "demo#GetItemInput",
+        "demo#GetItemOutput",
+        "smithy.api#String",
+    ] {
+        let mut model = tools();
+        model["shapes"]["smithy.api#String"] = json!({"type":"string"});
+        model["shapes"][shape]["traits"]["smithy.api#sensitive"] = json!({});
+        reject(
+            &model,
+            &settings(),
+            &["demo#GetItem", shape, "smithy.api#sensitive"],
         );
     }
 }

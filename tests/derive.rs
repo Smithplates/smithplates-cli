@@ -46,6 +46,47 @@ fn override_http_path_and_bindings_without_command() {
 }
 
 #[test]
+fn only_selected_http_operations_check_field_constraints() {
+    let mut model = tools();
+    let explicit = json!({"service":"demo#Tools"});
+    let expected = plan(&model, &explicit).unwrap();
+    model["shapes"]["demo#ReadItemInput"]["members"]["limit"]["traits"]["smithy.api#range"] =
+        json!({"min":1});
+    model["shapes"]["demo#DeleteItem"]["traits"]["smithy.api#sensitive"] = json!({});
+    assert_eq!(plan(&model, &explicit).unwrap(), expected);
+    reject(
+        &model,
+        &http_settings(),
+        &[
+            "demo#ReadItem input",
+            "demo#ReadItemInput$limit",
+            "smithy.api#range",
+        ],
+    );
+}
+
+#[test]
+fn sqlite_checks_the_selected_sentinel_row_and_key() {
+    for (location, id, value) in [
+        (
+            "/smithplates.codegen.sql#DerivedStruct",
+            "smithy.api#sensitive",
+            json!({}),
+        ),
+        ("/demo.store#Item", "smithy.api#sensitive", json!({})),
+        (
+            "/demo.store#Item/members/ownerId",
+            "smithy.api#pattern",
+            json!("^owner-"),
+        ),
+    ] {
+        let mut model = store();
+        model["shapes"].pointer_mut(location).unwrap()["traits"][id] = value;
+        reject(&model, &sqlite_settings(), &["demo.store#FindItem", id]);
+    }
+}
+
+#[test]
 fn derived_and_explicit_commands_share_path_and_argument_checks() {
     let mut config = http_settings();
     config["derive"][0]["path"] = json!(["items", "get"]);

@@ -1,5 +1,5 @@
 use crate::arguments::input;
-use crate::model::{Object, applied, fields, object, shape, target};
+use crate::model::{Object, applied, check_traits, data_target, fields, object, shape, target};
 use crate::{Field, Input, Source};
 use serde_json::Value;
 
@@ -10,6 +10,7 @@ pub(crate) fn resolve(
     op: &Value,
     source: Source,
 ) -> Result<(Vec<Input>, Vec<Field>), String> {
+    check_traits(op)?;
     match source {
         Source::Sqlite => return sqlite(shapes, op),
         Source::Http => {
@@ -57,7 +58,7 @@ fn sqlite(shapes: &Object, op: &Value) -> Result<(Vec<Input>, Vec<Field>), Strin
         .and_then(Value::as_str)
         .ok_or("missing targetTable")?;
     let sentinel = "smithplates.codegen.sql#DerivedStruct";
-    if target(op.get("input").ok_or("missing SQLite input")?)? != sentinel {
+    if data_target(shapes, op.get("input").ok_or("missing SQLite input")?)? != sentinel {
         return Err(format!("SQLite input must be {sentinel}"));
     }
     if shapes.contains_key(sentinel)

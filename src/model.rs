@@ -65,60 +65,101 @@ fn flattened(shape: &Value, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn applied<'a>(node: &'a Value, id: &str) -> Result<Option<&'a Value>, String> {
+fn traits(node: &Value) -> Result<Option<&Object>, String> {
     match node.get("traits") {
-        Some(traits) if !traits.is_object() => Err("expected a traits object".into()),
-        Some(traits) => Ok(traits.get(id)),
+        Some(Value::Object(traits)) => Ok(Some(traits)),
+        Some(_) => Err("expected a traits object".into()),
         None => Ok(None),
     }
 }
 
-fn check_traits(value: &Value) -> Result<(), String> {
+pub(crate) fn applied<'a>(node: &'a Value, id: &str) -> Result<Option<&'a Value>, String> {
+    Ok(traits(node)?.and_then(|traits| traits.get(id)))
+}
+
+pub(crate) fn check_traits(value: &Value) -> Result<(), String> {
+    let Some(traits) = traits(value)? else {
+        return Ok(());
+    };
     for id in [
         "smithy.api#default",
         "smithy.api#clientOptional",
         "smithy.api#streaming",
         "smithy.api#sparse",
         "smithy.api#enum",
+        "smithy.api#range",
+        "smithy.api#length",
+        "smithy.api#pattern",
+        "smithy.api#uniqueItems",
+        "smithy.api#sensitive",
     ] {
-        if applied(value, id)?.is_some() {
+        if traits.contains_key(id) {
             return Err(format!("unsupported trait {id}"));
         }
     }
     Ok(())
 }
 
-fn kind(shapes: &Object, id: &str, list_element: bool) -> Result<Kind, String> {
-    let ty = if id.starts_with("smithy.api#") {
-        id
-    } else {
-        let shape = shapes
-            .get(id)
-            .ok_or_else(|| format!("missing target {id}"))?;
-        flattened(shape, id)?;
+/// Only follow data references after selecting a command. Other operations
+/// and the imported trait definitions may use constraints freely.
+pub(crate) fn data_target<'a>(shapes: &Object, reference: &'a Value) -> Result<&'a str, String> {
+    check_traits(reference)?;
+    let id = target(reference)?;
+    if let Some(shape) = shapes.get(id) {
         check_traits(shape).map_err(|e| format!("{id}: {e}"))?;
-        shape
-            .get("type")
-            .and_then(Value::as_str)
-            .ok_or_else(|| format!("{id}: missing type"))?
+    }
+    Ok(id)
+}
+
+fn type_name<'a>(shapes: &'a Object, id: &str) -> Result<&'a str, String> {
+    let prelude = match id {
+        "smithy.api#String" => Some("string"),
+        "smithy.api#Boolean" => Some("boolean"),
+        "smithy.api#Byte" => Some("byte"),
+        "smithy.api#Short" => Some("short"),
+        "smithy.api#Integer" => Some("integer"),
+        "smithy.api#Long" => Some("long"),
+        "smithy.api#Float" => Some("float"),
+        "smithy.api#Double" => Some("double"),
+        "smithy.api#Blob" => Some("blob"),
+        "smithy.api#Document" => Some("document"),
+        _ if id.starts_with("smithy.api#") => return Err(format!("unsupported target {id}")),
+        _ => None,
     };
+    let Some(shape) = shapes.get(id) else {
+        return prelude.ok_or_else(|| format!("missing target {id}"));
+    };
+    flattened(shape, id)?;
+    let declared = shape
+        .get("type")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("{id}: missing type"))?;
+    if let Some(expected) = prelude
+        && declared != expected
+    {
+        return Err(format!("{id}: expected type {expected}, got {declared}"));
+    }
+    Ok(declared)
+}
+
+fn kind(shapes: &Object, id: &str, list_element: bool) -> Result<Kind, String> {
+    let ty = type_name(shapes, id)?;
     Ok(match ty {
-        "smithy.api#String" | "string" => Kind::String,
-        "smithy.api#Boolean" | "boolean" => Kind::Boolean,
-        "smithy.api#Byte" | "byte" => Kind::Byte,
-        "smithy.api#Short" | "short" => Kind::Short,
-        "smithy.api#Integer" | "integer" => Kind::Integer,
-        "smithy.api#Long" | "long" => Kind::Long,
-        "smithy.api#Float" | "float" => Kind::Float,
-        "smithy.api#Double" | "double" => Kind::Double,
-        "smithy.api#Blob" | "blob" => Kind::Blob,
-        "smithy.api#Document" | "document" => Kind::Document,
+        "string" => Kind::String,
+        "boolean" => Kind::Boolean,
+        "byte" => Kind::Byte,
+        "short" => Kind::Short,
+        "integer" => Kind::Integer,
+        "long" => Kind::Long,
+        "float" => Kind::Float,
+        "double" => Kind::Double,
+        "blob" => Kind::Blob,
+        "document" => Kind::Document,
         "list" if !list_element => {
             let member = shapes[id]
                 .get("member")
                 .ok_or_else(|| format!("{id}: missing list member"))?;
-            check_traits(member).map_err(|e| format!("{id}$member: {e}"))?;
-            let element = target(member)
+            let element = data_target(shapes, member)
                 .and_then(|target| kind(shapes, target, true))
                 .map_err(|e| format!("{id}$member: {e}"))?;
             Kind::List(Box::new(element))
@@ -139,7 +180,7 @@ pub(crate) fn fields<T>(
     let Some(reference) = operation.get(side) else {
         return Ok(Vec::new());
     };
-    let id = target(reference)?;
+    let id = data_target(shapes, reference)?;
     if id == "smithy.api#Unit" {
         return Ok(Vec::new());
     }
@@ -175,14 +216,14 @@ pub(crate) fn fields<T>(
 }
 
 fn field(shapes: &Object, name: &str, member: &Value) -> Result<Field, String> {
-    check_traits(member)?;
+    let id = data_target(shapes, member)?;
     let required = applied(member, "smithy.api#required")?;
     if let Some(marker) = required {
         object(marker, &[]).map_err(|e| format!("@required: {e}"))?;
     }
     Ok(Field {
         name: name.into(),
-        kind: kind(shapes, target(member)?, false)?,
+        kind: kind(shapes, id, false)?,
         required: required.is_some(),
     })
 }

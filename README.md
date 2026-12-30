@@ -95,6 +95,8 @@ Input and output must be structures, `smithy.api#Unit`, or omitted. Unit
 and omitted shapes have no fields. Members support the types below, named
 aliases and one level of non-sparse lists. The encoding defaults to the
 listed value. An explicit encoding must agree with the element type.
+In the JSON projection, `smithy.api#String` is a member `target`. A named
+string alias must declare `"type": "string"`.
 
 | Smithy type | Argument encoding |
 | --- | --- |
@@ -106,6 +108,13 @@ The planner rejects nested structures, nested lists, maps, unions, enums,
 timestamps, arbitrary-precision numbers, streams, `@default` and
 `@clientOptional`. Flatten mixins before planning. Providers handle
 runtime parsing and any further transport or language restrictions.
+
+Planning also rejects `@range`, `@length`, `@pattern`, `@uniqueItems` and
+`@sensitive` on selected operations and their input and output data. This
+includes structures, members, aliases, lists, list elements and SQLite table
+keys. Generated bindings do not enforce these constraints or redact values
+in `Debug` output. Unselected operations and unrelated shapes
+can still use these traits.
 
 ## Select operations
 
